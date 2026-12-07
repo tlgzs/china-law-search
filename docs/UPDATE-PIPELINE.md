@@ -186,6 +186,22 @@ make_release.py → 全量库 .db.zst + 增量包 .json.zst + manifest.json（�
 Release tag 统一为 `data-<corpus_version>`（如 `data-2026.12.07.1`），保留最近三个版本，
 删除旧版全量包时保留其 manifest，避免老用户手上的 manifest 指向空。
 
+### 上线同步（yilvai，2026-12-07 起）
+
+GitHub 发版之后再同步线上检索库——MCP（`mcp.yilvai.com/law/mcp`）的数据源就是 yilvai 本机这份 SQLite：
+
+```bash
+cd china-law-search-api
+tools/deploy_online_db.sh          # 上传 → 远端 sha/quick_check/条数校验 → 切 unit → 重启 → health
+tools/deploy_online_db.sh --check  # 只比对远端是否已是最新
+```
+
+- 服务：`yilvai-law-search.service`（`/home/fumin/law_search`，uvicorn `127.0.0.1:8001`），unit 里 `Environment=LAW_DB_PATH=…` 指库文件。
+- MCP 链路：nginx `mcp.yilvai.com /law/mcp` → `127.0.0.1:8000`（yilvai-new-backend，`FMZY_LAW_SEARCH_URL=http://127.0.0.1:8001`）→ 本机法规服务。
+- 切换前自动把 unit 备份成 `…service.bak-<时间戳>`；旧库文件不删，回滚只需把 `LAW_DB_PATH` 改回旧路径并重启（脚本结尾会打印命令）。
+- 冒烟：`curl -s localhost:8001/health` 的 `count` 应等于新库条文数；`/law/mcp` 用 GET 应回 405（说明路由在、只收 POST）。
+- fmzy（`/home/fumin/law_ingest/`）那套是 skills 站用的，**不是 MCP 数据源**，不要同步错。
+
 ### 发布说明标准（2026-12-07 起统一）
 
 `weekly_release.py` 生成，每次发版都按这个结构，不再只写部数和条数：
