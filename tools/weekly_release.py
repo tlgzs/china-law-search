@@ -364,7 +364,47 @@ def _asset_paths(version: str) -> list[str]:
     return paths
 
 
-def _release_notes(version: str, plan_summary: dict) -> str:
+def _summary_law_sections(plan_path: str | None) -> list[str]:
+    """把计划里新增/修订的法规逐部列出来，发版页写明「本次更新内容」。
+
+    发版摘要只给了计数，读的人看不到到底动了哪些法；计划文件里其实有，
+    顺手摊开即可。计划缺失或格式不对时静默返回空，不影响发版。
+    """
+    if not plan_path:
+        return []
+    try:
+        with open(plan_path, encoding="utf-8") as f:
+            plan = json.load(f)
+    except (OSError, ValueError):
+        return []
+    laws = plan.get("laws") or []
+    new = [x for x in laws if x.get("action") == "new"]
+    upd = [x for x in laws if x.get("action") == "update"]
+    if not new and not upd:
+        return []
+    lines = []
+    if new:
+        lines += ["", "## 新增", ""]
+        for x in sorted(new, key=lambda y: y.get("publish_date") or "", reverse=True):
+            lines.append(
+                f"- **{x.get('norm_name') or ''}**（{x.get('publish_date') or '?'} 公布，"
+                f"{x.get('effective_date') or '?'} 施行，{len(x.get('articles') or [])} 条）")
+    if upd:
+        lines += ["", "## 修订", ""]
+        groups: dict[str, list[dict]] = {}
+        for x in sorted(upd, key=lambda y: y.get("publish_date") or ""):
+            groups.setdefault(x.get("publish_date") or "", []).append(x)
+        for day, items in groups.items():
+            total = sum((x.get("stats") or {}).get("changed", 0) for x in items)
+            lines.append(f"**{day or '公布日未知'} 起施行**（{len(items)} 部，共 {total} 条改动）")
+            for x in sorted(items, key=lambda y: y.get("norm_name") or ""):
+                changed = (x.get("stats") or {}).get("changed", 0)
+                lines.append(f"- {x.get('norm_name') or ''} — {changed} 条")
+            lines.append("")
+    return lines
+
+
+def _release_notes(version: str, plan_summary: dict, plan_path: str | None = None) -> str:
     manifest = _load_json(os.path.join(DIST, "manifest.json"), {}) or {}
     cutoff = _read_meta(DB, "data_cutoff", "未知")
     delta_min = ""
@@ -385,6 +425,7 @@ def _release_notes(version: str, plan_summary: dict) -> str:
         f"新增条文 {s.get('added_articles', 0)} 条、修改 {s.get('changed_articles', 0)} 条、"
         f"删除 {s.get('removed_articles', 0)} 条。",
     ]
+    lines += _summary_law_sections(plan_path)
     if delta_min:
         lines += ["", f"**库停在 {delta_min} 或更晚的，下增量包即可，不必重新下全量。**"]
     lines += ["", "正文来自国家法律法规数据库及其原始镜像，条文文字不改写、不补标点。"]
@@ -395,9 +436,10 @@ def _gh(*args: str) -> tuple[int, str]:
     return _run(["gh", *args], "gh")
 
 
-def _publish(version: str, assets: list[str], plan_summary: dict) -> str:
+def _publish(version: str, assets: list[str], plan_summary: dict,
+             plan_path: str | None = None) -> str:
     tag = f"data-{version}"
-    notes = _release_notes(version, plan_summary)
+    notes = _release_notes(version, plan_summary, plan_path)
     code, out = _gh("release", "view", tag, "--json", "tagName")
     exists = False
     if code == 0:
@@ -555,7 +597,7 @@ def stage_approve(args: argparse.Namespace) -> int:
             raise SystemExit("make_release.py 门禁未通过")
 
         assets = _asset_paths(new_version)
-        tag = _publish(new_version, assets, summary)
+        tag = _publish(new_version, assets, summary, plan_path)
         _write_last_release(new_version, tag, last)
         _retention()
 
