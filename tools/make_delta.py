@@ -357,11 +357,13 @@ def main() -> None:
             if not law["articles"]:
                 empty.append(norm)
                 continue
-            # 给了基线快照时，只带「相对基线确实有变化」的版本 —— 增量包的
-            # 起点就是那次全量包，没变过的版本没必要重复发（否则包体翻倍）。
-            # 没给基线快照时退回老口径：只带现行/待生效版，供任意旧库收敛。
+            # 现行/待生效版永远带上：min_version 之后的任何旧库都要靠它收敛到最新。
+            # superseded 历史版只在「相对基线确实有变化」时带上 —— 用来传播历史
+            # 版的修补（如成都消防条例旧版 54 条状态被纠正），没变过的不重复发，
+            # 否则包体会随历史版数量翻倍。
+            # 没给基线快照时退回老口径：只带现行/待生效版。
             if base_conn is not None:
-                if not is_version_changed(base_conn, law):
+                if law["status"] not in ("effective", "pending") and not is_version_changed(base_conn, law):
                     continue
             elif law["status"] not in ("effective", "pending"):
                 continue

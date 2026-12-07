@@ -36,7 +36,7 @@ from schema import (  # noqa: E402
     norm_law_name,
     now_iso,
 )
-from update import verify_db  # noqa: E402
+from update import supersede_old, verify_db  # noqa: E402
 from make_delta import ARTICLE_FP_FIELDS, version_fingerprint  # noqa: E402
 
 # 原位覆盖时要写回的版本列。不含 id / batch_id / created_at：
@@ -304,6 +304,7 @@ def apply_delta_file(delta_path: str, db: str, force: bool = False,
         )
 
     applied = unchanged = articles = history_added = 0
+    demoted_laws = demoted_articles = 0
     touched: list[str] = []
     version_ids: list[int] = []
     # now_iso() 只到秒。同一秒内重跑（用户连点两次更新、脚本失败重试）会撞
@@ -321,14 +322,27 @@ def apply_delta_file(delta_path: str, db: str, force: bool = False,
             action, version_id = _write_version(conn, law, batch_id)
             if action == "unchanged":
                 unchanged += 1
-                continue
-            version_ids.append(version_id)
-            touched.append(norm)
-            if law.get("status") == "superseded":
-                history_added += 1
             else:
-                applied += 1
-                articles += len(law["articles"])
+                version_ids.append(version_id)
+                touched.append(norm)
+                if law.get("status") == "superseded":
+                    history_added += 1
+                else:
+                    applied += 1
+                    articles += len(law["articles"])
+
+            # 新版落库后，把本地同名的旧现行版降级。增量包只发新版全文，
+            # 不带「旧版被顶掉」这件事（那是库里状态变化，不是正文变化），
+            # 不补这一步，应用完的库会同时挂着两个「现行」版本：检索取到哪
+            # 一版不确定，发布门禁 G2 直接判阻断。
+            # 规则与写库时完全一致（update.supersede_old）：新版还是 pending
+            # 就不动旧版，别让库里「一条能用的正文都不剩」。动作幂等，
+            # 所以 unchanged 分支也要走一遍——已经踩过坑的库重跑即自愈。
+            if law.get("status") == "effective":
+                n = supersede_old(conn, law, version_id)
+                if n:
+                    demoted_laws += 1
+                    demoted_articles += n
 
         # 删除版本放在版本写入之后：被删版本的 id 还可能被别的版本的
         # superseded_by 指着（正式库里就是悬挂指针），先写指针再删行，
@@ -385,6 +399,8 @@ def apply_delta_file(delta_path: str, db: str, force: bool = False,
         say(f"  原位更新/补录历史版本 {history_added} 部")
     if deleted_versions:
         say(f"  删除版本 {deleted_versions} 个")
+    if demoted_laws:
+        say(f"  旧版降级 {demoted_laws} 部，{demoted_articles} 条正文标为被取代")
     if repealed_laws:
         say(f"  另有 {repealed_laws} 部整部废止，{repealed_articles} 条正文已标失效")
     if delta.get("data_cutoff"):
@@ -400,6 +416,8 @@ def apply_delta_file(delta_path: str, db: str, force: bool = False,
         "applied": applied,
         "unchanged": unchanged,
         "history_added": history_added,
+        "demoted_laws": demoted_laws,
+        "demoted_articles": demoted_articles,
         "deleted_versions": deleted_versions,
         "articles": articles,
         "repealed": repealed_laws,

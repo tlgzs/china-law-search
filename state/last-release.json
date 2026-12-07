@@ -1,0 +1,12 @@
+{
+ "version": "2026.12.07.1",
+ "tag": "data-2026.12.07.1",
+ "published_at": "2026-12-07T12:10:42+08:00",
+ "db_sha256": "1bdb8a1a724cec933adba07ad04437d2d048e842b25aa09462c5b411ceade2af",
+ "law_count": 27013,
+ "article_count": 1043053,
+ "prev_version": "2026.11.30.1",
+ "prev_tag": "data-2026.11.30.1",
+ "delta_min_version": "2026.11.08.5",
+ "delta_law_count": 14655
+}

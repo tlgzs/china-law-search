@@ -158,8 +158,24 @@ apply_delta.py  → 老用户应用，事务执行，应用后与源库逐条比
 make_release.py → 全量库 .db.zst + 增量包 .json.zst + manifest.json（含 sha256）
 ```
 
-老用户升级路径：下增量包（几 KB 到几 MB）→ `apply_delta.py` → 秒级完成。
-新用户路径：下全量库（数百 MB 级）→ 解开即用。
+老用户升级路径：下增量包 → `apply_delta.py` → 分钟级完成。
+新用户路径：下全量库（1 GB 级）→ 解开即用。
+
+增量包的四个口径，改之前先看这段：
+
+1. **包是「每部法最终态全文」，不是补丁。** 账本里改过的每部法都放一份完整正文，
+   所以包体随「改过多少部法」增长，不随发版次数叠加；同一部法改过多次也只存最终态。
+2. **`min_version` 是能应用的下限，不是「上一版」。** 本地版本 ≥ 它就能应用；
+   低于它必须走全量（中间隔着好几轮变更，补这一包会漏改动）。当前下限是 2026.11.08.5。
+3. **应用必须降级旧版。** 包里只有新版全文，旧版从 `effective` 变 `superseded` 是
+   库内状态变化，不进包。`apply_delta.py` 落完新版后按写库同一套规则
+   （`update.supersede_old`）降级旧版，并把旧版条文标 `repealed`、失效日取新版施行日；
+   新版还是 `pending` 时**不动**旧版（此刻旧版仍是现行法）。
+   漏了这步会怎样：同一部法挂两个「现行」版本，检索取到哪版不确定，发布门禁 G2 直接阻断。
+   这步幂等，已被旧包坑过的库重跑同一个包即自愈。
+4. **发版记录在 `state/last-release.json`。** 记 version / tag / 发布时间 / db_sha256 /
+   上一版 / 增量包起点与条目数。下次 `weekly_release.py --approve` 会先打印「上一版 → 本次」，
+   没有这条记录就别发版——增量包的起点全靠它和账本的 `min_version` 对齐。
 
 用户侧怎么知道有新包：`tools/check_update.py`。命令行、网页提示条
 （`/api/law/update-status`）、macOS 双击脚本三个入口共用这一份判断逻辑，
@@ -167,8 +183,8 @@ make_release.py → 全量库 .db.zst + 增量包 .json.zst + manifest.json（�
 它读 Release 的 `manifest.json` 比 `corpus_version`；程序版本另走 tag `app-v*`，
 两者刻意分开：程序改个错别字不该逼用户重下 600 MB 数据包。
 
-Release tag 建议统一为 `data-YYYY.MM.DD`，保留最近三个版本，旧的标记 deprecated 而非删除，
-避免老用户手上的 manifest 指向空。
+Release tag 统一为 `data-<corpus_version>`（如 `data-2026.12.07.1`），保留最近三个版本，
+删除旧版全量包时保留其 manifest，避免老用户手上的 manifest 指向空。
 
 ## 已知限制
 
