@@ -33,12 +33,34 @@ from pathlib import Path
 _HERE = Path(__file__).resolve().parent
 _ROOT = _HERE.parent
 
-ORIGINAL_DIRS = [
+# 历史批次（保持兼容；新批次靠下面的 glob 自动发现）
+BASE_ORIGINAL_DIRS = [
     "inbox/mirror",
     "inbox/mirror1103",
     "inbox/flk1103",
     os.path.join("下载的法条", "2026年11月3日下载"),
 ]
+# 每周批次目录不再逐个写死：默认扫描 inbox/flk*、inbox/flk*-md、下载的法条/*。
+# 否则新批次的「修改决定」扫不到，只会被记成「未修（缺口）」。
+DISCOVERY_GLOBS = ["inbox/flk*", "下载的法条/*"]
+# 兼容旧引用
+ORIGINAL_DIRS = BASE_ORIGINAL_DIRS
+
+
+def resolve_dirs(extra: list[str] | None = None) -> list[str]:
+    """历史目录 + glob 发现的批次目录 + 命令行 --dirs。"""
+    seen: list[str] = []
+    for rel in list(BASE_ORIGINAL_DIRS) + list(extra or []):
+        if rel not in seen:
+            seen.append(rel)
+    for pattern in DISCOVERY_GLOBS:
+        for path in sorted(_ROOT.glob(pattern)):
+            if not path.is_dir():
+                continue
+            rel = str(path.relative_to(_ROOT))
+            if rel not in seen:
+                seen.append(rel)
+    return seen
 DATE_PATTERN = re.compile(r"公布日期(\d{4}-\d{2}-\d{2})_施行日期(\d{4}-\d{2}-\d{2})")
 CLAUSE_PUB = re.compile(r"自公布之日起施行")
 CLAUSE_DATE = re.compile(r"自(\d{4})年(\d{1,2})月(\d{1,2})日起施行")
@@ -54,7 +76,10 @@ def load_versions(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT id, norm_name, law_name, publish_date, effective_date, status, "
         "superseded_by, superseded_at, file_sha256, source_file FROM law_versions "
-        "ORDER BY norm_name, COALESCE(publish_date, ''), id").fetchall()
+        # 与 release_gate.check_g3 完全同口径：公布日缺失或两版同年同日时回退到施行日排序，
+        # 否则空公布日会被当成最早、同公布日的两版会按 id 乱序，产生假倒挂。
+        "ORDER BY norm_name, COALESCE(NULLIF(publish_date, ''), effective_date, ''), "
+        "COALESCE(effective_date, ''), id").fetchall()
 
 
 def find_pairs(versions: list[sqlite3.Row]) -> list[tuple[str, sqlite3.Row, sqlite3.Row]]:
@@ -82,9 +107,9 @@ def find_pairs(versions: list[sqlite3.Row]) -> list[tuple[str, sqlite3.Row, sqli
     return pairs
 
 
-def scan_originals() -> list[dict]:
+def scan_originals(extra_dirs: list[str] | None = None) -> list[dict]:
     out: list[dict] = []
-    for rel in ORIGINAL_DIRS:
+    for rel in resolve_dirs(extra_dirs):
         d = _ROOT / rel
         if not d.is_dir():
             continue
@@ -161,9 +186,9 @@ def is_duplicate(conn: sqlite3.Connection, a: sqlite3.Row, b: sqlite3.Row) -> tu
     return False, ""
 
 
-def build_plan(conn: sqlite3.Connection, today: str) -> tuple[list[dict], list[dict]]:
+def build_plan(conn: sqlite3.Connection, today: str, extra_dirs: list[str] | None = None) -> tuple[list[dict], list[dict]]:
     versions = load_versions(conn)
-    originals = scan_originals()
+    originals = scan_originals(extra_dirs)
     pairs = find_pairs(versions)
 
     rows: list[dict] = []
@@ -362,15 +387,18 @@ def main() -> int:
     ap.add_argument("--today", default=datetime.date.today().isoformat())
     ap.add_argument("--csv", default=str(_ROOT / "reports" / "g3-fix-list.csv"))
     ap.add_argument("--apply", action="store_true", help="真正写库；默认只预览")
+    ap.add_argument("--dirs", nargs="*", default=[],
+                    help="额外扫描的目录（相对仓库根，如 inbox/flk-20261207-md）")
     args = ap.parse_args()
 
     conn = sqlite3.connect(args.db)
     conn.row_factory = sqlite3.Row
+    extra_dirs = list(args.dirs or [])
     if not args.apply:
         conn.execute("PRAGMA query_only=1")
 
     versions = load_versions(conn)
-    rows, updates = build_plan(conn, args.today)
+    rows, updates = build_plan(conn, args.today, extra_dirs)
     gaps = [r for r in rows if r["action"].startswith("未修")]
     restore = plan_restore(conn, args.today, updates)
     superseded = plan_superseded_at(conn, versions)

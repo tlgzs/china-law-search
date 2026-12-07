@@ -39,6 +39,48 @@ from schema import (  # noqa: E402
 DEFAULT_DB = "./data/law_data.db"
 CACHE_NAME = re.compile(r"^~\$")
 
+# 施行日覆盖表：key = "{norm_name}|{publish_date}"。
+# 为什么需要：law_versions.effective_date 同时被当成「版本生效日」（G3 排序、时点选版）
+# 和「法自身施行日」（正文附则）。对「修改」型版本这两个值天然不同——附则写的是原法
+# 施行日，改动实际自修改决定施行日起生效。源文件不能改（那是文档事实），所以在导入侧
+# 显式覆盖，每条必须写明 reason / source，便于审计与撤销。
+OVERRIDE_FILE = os.path.join(_HERE, "..", "config", "effective_overrides.json")
+
+
+def load_effective_overrides(path: str | None = None) -> dict[str, dict]:
+    p = path or OVERRIDE_FILE
+    if not os.path.exists(p):
+        return {}
+    try:
+        with open(p, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as exc:
+        print(f"  [警告] 覆盖表读取失败，按原值处理: {p} ({exc})")
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def apply_effective_overrides(records: dict[str, dict], overrides: dict[str, dict]) -> tuple[list[str], list[str]]:
+    """把覆盖表套到待入库记录上（版本行 + 条文明细行都要套，两边都双存了日期）。"""
+    applied: list[str] = []
+    unused = set(overrides)
+    for norm, rec in records.items():
+        key = f"{norm}|{rec.get('publish_date') or ''}"
+        ov = overrides.get(key) or {}
+        value = (ov.get("effective_date") or "").strip()
+        if not value:
+            continue
+        rec["effective_date"] = value
+        rec["effective_override"] = {
+            "reason": ov.get("reason", ""),
+            "source": ov.get("source", ""),
+        }
+        for art in rec.get("articles", []):
+            art["effective_date"] = value
+        applied.append(key)
+        unused.discard(key)
+    return applied, sorted(unused)
+
 
 def load_inbox(inbox: str) -> dict[str, dict]:
     """扫目录里的 .md（docx 需先转换），返回 {norm_name: record}。"""
@@ -167,6 +209,7 @@ def diff_law(version, old_map: dict, record: dict) -> dict:
         "norm_name": record["norm_name"],
         "publish_date": record["publish_date"],
         "effective_date": record["effective_date"],
+        "effective_override": record.get("effective_override"),
         # 以下三个字段原先没往计划里带，写库时 insert_new_version 取 law.get("law_type")
         # 一律取到 None，于是版本表的法规类型全空（条文明细里却是有值的）。
         # 前端按类型筛选、/health 的类型统计都会因此漏掉这次新入库的法规。
@@ -195,6 +238,11 @@ def build_plan(db_path: str, inbox: str) -> dict:
     conn.row_factory = sqlite3.Row
     ensure_schema(conn)
     records = load_inbox(inbox)
+    applied, unused = apply_effective_overrides(records, load_effective_overrides())
+    if applied:
+        print(f"  施行日覆盖 {len(applied)} 条（{os.path.relpath(OVERRIDE_FILE)}）")
+    for key in unused:
+        print(f"  [警告] 覆盖表条目未匹配到任何文件（拼写或日期对不上？）: {key}")
     laws = []
     for norm, record in sorted(records.items()):
         version, old_map = load_current(conn, norm)
@@ -208,6 +256,7 @@ def build_plan(db_path: str, inbox: str) -> dict:
         "generated_at": now_iso(),
         "base_corpus_version": corpus_version[0] if corpus_version else "0",
         "inbox": inbox,
+        "effective_overrides": {"applied": applied, "unused": unused},
         "laws": laws,
         "summary": {
             "files": len(laws),
