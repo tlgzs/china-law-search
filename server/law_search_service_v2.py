@@ -28,6 +28,7 @@
 """
 
 import datetime
+import difflib
 import json
 import logging
 import os
@@ -319,7 +320,7 @@ def parse_article_number(text: str) -> int:
 
 def normalize_law_name(name: str) -> str:
     """标准化法律名称，去除书名号。"""
-    return name.strip().replace("《", "").replace("》", "")
+    return name.strip().replace("《", "").replace("》", "").replace("〈", "").replace("〉", "")
 
 
 # ============================================================
@@ -409,6 +410,397 @@ def init_chromadb():
 # ============================================================
 
 app = FastAPI(title="FMZY Law Search", version="2.1.0")
+
+# ============================================================
+# 库元信息缓存 / 法名建议
+# ============================================================
+
+_CORPUS_META_CACHE: dict[str, Any] = {"loaded_at": 0.0, "data": {}}
+_LAW_NAMES_CACHE: dict[str, Any] = {"loaded_at": 0.0, "names": []}
+
+
+def _corpus_meta() -> dict[str, str]:
+    """读取 corpus_meta（60 秒缓存；库文件被整库替换后最多 60 秒生效）。"""
+    now = time.time()
+    if now - float(_CORPUS_META_CACHE.get("loaded_at") or 0.0) < 60 and _CORPUS_META_CACHE["data"]:
+        return dict(_CORPUS_META_CACHE["data"])
+    try:
+        rows = db.execute("SELECT key, value FROM corpus_meta").fetchall()
+        data = {r["key"]: r["value"] for r in rows}
+    except Exception:
+        data = {}
+    _CORPUS_META_CACHE.update({"loaded_at": now, "data": data})
+    return dict(data)
+
+
+def _all_law_names() -> list[tuple[str, str]]:
+    """(法定全称, 简称) 列表，1 小时缓存，供法名建议用。"""
+    now = time.time()
+    if now - float(_LAW_NAMES_CACHE.get("loaded_at") or 0.0) < 3600 and _LAW_NAMES_CACHE["names"]:
+        return list(_LAW_NAMES_CACHE["names"])
+    try:
+        rows = db.execute(
+            "SELECT DISTINCT law_name, norm_name FROM law_versions "
+            "WHERE law_name IS NOT NULL AND law_name != ''"
+        ).fetchall()
+        names = [(r["law_name"], r["norm_name"] or "") for r in rows]
+    except Exception:
+        names = []
+    _LAW_NAMES_CACHE.update({"loaded_at": now, "names": names})
+    return list(names)
+
+
+def _law_name_suggestions(q: str, limit: int = 5) -> list[str]:
+    """0 结果时给出「库里相近的法名」：先包含匹配，再按相似度排序。"""
+    raw = normalize_law_name(q or "")
+    if not raw:
+        return []
+    stripped = raw.replace("中华人民共和国", "")
+    names = _all_law_names()
+    seen: set[str] = set()
+    scored: list[tuple[float, str]] = []
+    for law_name, norm in names:
+        short = norm or law_name
+        base = short.replace("中华人民共和国", "")
+        if short in seen:
+            continue
+        haystack = f"{short} {law_name} {base}"
+        if stripped and stripped in haystack:
+            ratio = 1.0
+        elif abs(len(base) - len(stripped)) > 8:
+            continue
+        else:
+            ratio = difflib.SequenceMatcher(None, stripped, base).ratio()
+        if ratio < 0.45:
+            continue
+        seen.add(short)
+        scored.append((ratio, law_name if len(law_name) <= 40 else short))
+    scored.sort(key=lambda item: (-item[0], len(item[1])))
+    out: list[str] = []
+    for _, name in scored:
+        if name not in out:
+            out.append(name)
+        if len(out) >= limit:
+            break
+    return out
+
+
+# ============================================================
+# API: 库元信息 / 版本沿革 / 法名建议 / 法条引用 / 版本差异
+# ============================================================
+
+@app.get("/api/law/meta")
+async def law_meta(client_id: str = Depends(verify_token)):
+    """库版本、数据截止日与分级条数，供调用方标注数据时效。"""
+    meta = _corpus_meta()
+    article_counts = {
+        (row["status"] or "unknown"): int(row["c"])
+        for row in db.execute("SELECT status, COUNT(*) AS c FROM law_articles GROUP BY status")
+    }
+    law_counts = {
+        (row["status"] or "unknown"): int(row["c"])
+        for row in db.execute(
+            "SELECT status, COUNT(DISTINCT norm_name) AS c FROM law_versions GROUP BY status"
+        )
+    }
+    return {
+        "corpus_version": meta.get("corpus_version", ""),
+        "data_cutoff": meta.get("data_cutoff", ""),
+        "snapshot_date": meta.get("snapshot_date", ""),
+        "schema_version": meta.get("schema_version", ""),
+        "article_counts": article_counts,
+        "article_total": sum(article_counts.values()),
+        "law_counts": law_counts,
+        "law_total": sum(law_counts.values()),
+        "server_time": datetime.datetime.now().isoformat(timespec="seconds"),
+    }
+
+
+@app.get("/api/law/versions")
+async def law_versions(
+    law_name: str = Query(..., min_length=1),
+    client_id: str = Depends(verify_token),
+):
+    """一部法的版本沿革：各版公布/施行/状态/条数/是否现行。"""
+    law = law_state.classify_law(db, _law_name_candidates(law_name))
+    if not law:
+        return {
+            "error": "not_found",
+            "law_name": law_name,
+            "candidates": _law_name_suggestions(law_name, 5),
+        }
+    return {
+        "law_name": law["law_name"],
+        "law_status": law["law_status"],
+        "repeal_date": law.get("repeal_date") or "",
+        "repeal_reason": law.get("repeal_reason") or "",
+        "current_version_id": (law.get("current_version") or {}).get("version_id"),
+        "versions": law["versions"],
+    }
+
+
+@app.get("/api/law/name-suggest")
+async def law_name_suggest(
+    q: str = Query(..., min_length=1),
+    limit: int = Query(default=5, ge=1, le=10),
+    client_id: str = Depends(verify_token),
+):
+    """法名建议（0 结果的 did_you_mean）。"""
+    return {"query": q, "candidates": _law_name_suggestions(q, limit)}
+
+
+_LAW_REF_PATTERN = re.compile(
+    r"《([^》]{2,60})》\s*第\s*([0-9零〇一二三四五六七八九十百千两]+)\s*条"
+)
+_SELF_REF_PATTERN = re.compile(
+    r"本(?:法|条例|规定|办法|规则|决定)第\s*([0-9零〇一二三四五六七八九十百千两]+)\s*条"
+)
+_LAW_TITLE_PATTERN = re.compile(r"《([^》]{2,60})》")
+
+
+def _resolve_target_article(law_name: str, article_num: int, fallback_name: str) -> dict:
+    law = law_state.classify_law(db, _law_name_candidates(law_name))
+    if not law:
+        return {"target_law_name": fallback_name, "resolved": False}
+    current = law.get("current_version") or {}
+    row = None
+    if current.get("version_id"):
+        row = db.execute(
+            "SELECT article_number FROM law_articles "
+            "WHERE version_id = ? AND article_number_num = ? "
+            "AND (status IS NULL OR status != 'repealed') LIMIT 1",
+            (current["version_id"], article_num),
+        ).fetchone()
+    return {
+        "target_law_name": law["law_name"],
+        "target_article_number": row["article_number"] if row else "",
+        "resolved": bool(row),
+        "target_law_status": law["law_status"],
+    }
+
+
+@app.get("/api/law/references")
+async def law_references(
+    law_name: str = Query(..., min_length=1),
+    article_num: int = Query(..., ge=1),
+    client_id: str = Depends(verify_token),
+):
+    """某一条文引用了哪些《法》第X条 / 本法第X条，并校验被引条文是否存在。"""
+    item = law_state.resolve_article(
+        db,
+        _law_name_candidates(law_name),
+        article_num,
+        "",
+        include_history=True,
+        article_number_text=f"第{article_num}条",
+    )
+    if not item or item.get("error") == "not_found":
+        return {
+            "error": "not_found",
+            "law_name": law_name,
+            "article_num": article_num,
+            "candidates": _law_name_suggestions(law_name, 5),
+        }
+
+    content = item.get("content") or ""
+    refs: list[dict] = []
+    seen: set[tuple[str, int]] = set()
+
+    for match in _LAW_REF_PATTERN.finditer(content):
+        target = match.group(1).strip()
+        num = parse_article_number(match.group(2))
+        key = (normalize_law_name(target), num)
+        if num <= 0 or key in seen:
+            continue
+        seen.add(key)
+        resolved = _resolve_target_article(target, num, target)
+        refs.append(
+            {
+                "kind": "other_law",
+                "raw": match.group(0),
+                "target_law_name": resolved["target_law_name"],
+                "target_article_num": num,
+                "target_article_number": resolved.get("target_article_number", ""),
+                "resolved": resolved["resolved"],
+                "target_law_status": resolved.get("target_law_status", ""),
+            }
+        )
+
+    for match in _SELF_REF_PATTERN.finditer(content):
+        num = parse_article_number(match.group(1))
+        if num <= 0 or num == article_num:
+            continue
+        key = (normalize_law_name(item["law_name"]), num)
+        if key in seen:
+            continue
+        seen.add(key)
+        version = item.get("version") or {}
+        row = db.execute(
+            "SELECT article_number, status FROM law_articles "
+            "WHERE version_id = ? AND article_number_num = ? LIMIT 1",
+            (version.get("version_id"), num),
+        ).fetchone()
+        refs.append(
+            {
+                "kind": "same_law",
+                "raw": match.group(0),
+                "target_law_name": item["law_name"],
+                "target_article_num": num,
+                "target_article_number": row["article_number"] if row else "",
+                "resolved": bool(row) and (row["status"] or "effective") != "repealed",
+                "target_law_status": item.get("law_status", ""),
+            }
+        )
+
+    # 只引法名、没写条号的引用也列出来（知道引了哪部法本身有用）
+    for match in _LAW_TITLE_PATTERN.finditer(content):
+        target = match.group(1).strip()
+        tail = content[match.end(): match.end() + 8]
+        if re.match(r"\s*第\s*[0-9零〇一二三四五六七八九十百千两]+\s*条", tail):
+            continue  # 已由 _LAW_REF_PATTERN 处理
+        key = (normalize_law_name(target), 0)
+        if key in seen:
+            continue
+        seen.add(key)
+        resolved = _resolve_target_article(target, 0, target)
+        refs.append(
+            {
+                "kind": "law_citation",
+                "raw": match.group(0),
+                "target_law_name": resolved["target_law_name"],
+                "target_article_num": None,
+                "target_article_number": "",
+                "resolved": bool(law_state.classify_law(db, _law_name_candidates(target))),
+                "target_law_status": resolved.get("target_law_status", ""),
+            }
+        )
+
+    return {
+        "law_name": item["law_name"],
+        "article_number": item["article_number"],
+        "article_status": item.get("article_status", ""),
+        "citation_valid": item.get("citation_valid"),
+        "count": len(refs),
+        "references": refs,
+    }
+
+
+def _preview(text: str | None, limit: int = 80) -> str:
+    value = (text or "").strip().replace("\n", " ")
+    return value if len(value) <= limit else value[:limit] + "…"
+
+
+def _version_article_map(version_id: int) -> dict[tuple[int, str], dict]:
+    rows = db.execute(
+        "SELECT article_number, article_number_num, article_suffix, content, status "
+        "FROM law_articles WHERE version_id = ?",
+        (version_id,),
+    ).fetchall()
+    out: dict[tuple[int, str], dict] = {}
+    for row in rows:
+        num = row["article_number_num"]
+        if num is None:
+            continue
+        out[(int(num), row["article_suffix"] or "")] = {
+            "article_number": row["article_number"],
+            "content": row["content"] or "",
+            "status": row["status"] or "effective",
+        }
+    return out
+
+
+@app.get("/api/law/diff")
+async def law_diff(
+    law_name: str = Query(..., min_length=1),
+    from_id: int | None = Query(default=None),
+    to_id: int | None = Query(default=None),
+    max_items: int = Query(default=200, ge=1, le=1000),
+    client_id: str = Depends(verify_token),
+):
+    """两个版本之间条文的增、删、改。默认比较最新版与上一版。"""
+    law = law_state.classify_law(db, _law_name_candidates(law_name))
+    if not law:
+        return {
+            "error": "not_found",
+            "law_name": law_name,
+            "candidates": _law_name_suggestions(law_name, 5),
+        }
+    versions = sorted(law["versions"], key=lambda v: (v["publish_date"] or "", v["version_id"]))
+    by_id = {v["version_id"]: v for v in versions}
+    to_version = by_id.get(to_id) if to_id else (law.get("current_version") or versions[-1])
+    if to_version is None:
+        return {"error": "version_not_found", "law_name": law["law_name"]}
+    if from_id:
+        from_version = by_id.get(from_id)
+    else:
+        index = versions.index(to_version)
+        from_version = versions[index - 1] if index > 0 else None
+    if from_version is None:
+        return {
+            "error": "no_previous_version",
+            "law_name": law["law_name"],
+            "to": to_version,
+        }
+
+    old = _version_article_map(from_version["version_id"])
+    new = _version_article_map(to_version["version_id"])
+
+    added_keys = [k for k in new if k not in old]
+    removed_keys = [k for k in old if k not in new]
+    changed_keys = [
+        k for k in new
+        if k in old and (new[k]["content"] or "") != (old[k]["content"] or "")
+    ]
+
+    def order(keys: list[tuple[int, str]]) -> list[tuple[int, str]]:
+        return sorted(keys)[:max_items]
+
+    added = [
+        {
+            "article_number": new[k]["article_number"],
+            "num": k[0],
+            "preview": _preview(new[k]["content"]),
+        }
+        for k in order(added_keys)
+    ]
+    removed = [
+        {
+            "article_number": old[k]["article_number"],
+            "num": k[0],
+            "preview": _preview(old[k]["content"]),
+        }
+        for k in order(removed_keys)
+    ]
+    changed = [
+        {
+            "article_number": new[k]["article_number"],
+            "num": k[0],
+            "from_preview": _preview(old[k]["content"]),
+            "to_preview": _preview(new[k]["content"]),
+        }
+        for k in order(changed_keys)
+    ]
+    return {
+        "law_name": law["law_name"],
+        "from": from_version,
+        "to": to_version,
+        "summary": {
+            "added": len(added_keys),
+            "removed": len(removed_keys),
+            "changed": len(changed_keys),
+            "old_articles": len(old),
+            "new_articles": len(new),
+        },
+        "added": added,
+        "removed": removed,
+        "changed": changed,
+        "truncated": {
+            "added": len(added_keys) > len(added),
+            "removed": len(removed_keys) > len(removed),
+            "changed": len(changed_keys) > len(changed),
+        },
+    }
+
 
 
 @app.get("/health")
@@ -634,15 +1026,25 @@ def _search_title_in_sqlite(q: str) -> dict | None:
 @app.get("/api/law/search")
 async def search_laws(
     q: str = Query(..., min_length=1),
-    k: int = Query(default=10, ge=1, le=50),
+    k: int = Query(default=10, ge=1, le=100),
     type: str | None = Query(default=None),
     mode: str | None = Query(default=None, pattern="^(sql|semantic)$"),
+    status: str | None = Query(default=None, pattern="^(effective|pending|repealed|all)$"),
+    offset: int = Query(default=0, ge=0),
+    region: str | None = Query(default=None),
     client_id: str = Depends(verify_token),
 ):
-    """法条检索。默认 sql 模式只查 SQLite；semantic 模式向量为主 + SQLite 兜底。"""
+    """法条检索。默认 sql 模式只查 SQLite；semantic 模式向量为主 + SQLite 兜底。
+
+    status: effective（默认，只查现行）/ pending / repealed / all
+    offset/region: 分页；region 按省份、城市或法规名过滤
+    """
     start = time.time()
     effective_mode = (mode or DEFAULT_SEARCH_MODE).strip().lower()
     if effective_mode not in ("sql", "semantic"):
+        effective_mode = "sql"
+    # 语义索引只有现行版；查待生效/废止/全部时强制走 SQL
+    if (status or "effective").strip().lower() not in ("", "effective"):
         effective_mode = "sql"
 
     items: list[dict] = []
@@ -652,16 +1054,24 @@ async def search_laws(
 
     if effective_mode == "sql":
         # 纯法名查询走整部分档返回；定位不到精确法名时回退普通 FTS。
-        title_payload = _search_title_in_sqlite(q) if _is_law_title_query(q) else None
-        if title_payload is not None:
-            items = title_payload["items"]
+        want_status = _normalize_status(status)
+        title_payload = (
+            _search_title_in_sqlite(q)
+            if want_status == "effective" and _is_law_title_query(q)
+            else None
+        )
+        if title_payload is not None and not (region or "").strip():
+            # 目录模式最多 50 条，分页在已返回的条目上切片，total 仍是现行版真实条数
+            items = title_payload["items"][offset: offset + k]
             engine = title_payload["engine"]
             notice = title_payload["notice"]
             # 目录模式 items 已截断，total 必须是现行版真实条数
             total = title_payload["total"]
         else:
             # MCP 法条核对场景：完全跳过 ChromaDB 与 embedding，只查 SQLite
-            items = _search_via_sqlite(q, k, type)
+            items, total = _search_via_sqlite(
+                q, k, type, status=status, offset=offset, region=region
+            )
     else:
         # 尝试 ChromaDB 向量检索
         if _chroma_available:
@@ -675,7 +1085,9 @@ async def search_laws(
                 logger.warning("ChromaDB search failed, falling back to SQLite: %s", e)
 
         if not items:
-            items = _search_via_sqlite(q, k, type)
+            items, total = _search_via_sqlite(
+                q, k, type, status=status, offset=offset, region=region
+            )
 
     elapsed_ms = int((time.time() - start) * 1000)
     log_call(
@@ -685,13 +1097,18 @@ async def search_laws(
         result_count=len(items),
         elapsed_ms=elapsed_ms,
     )
+    meta = _corpus_meta()
     return {
         "items": items,
         "total": total or len(items),
+        "offset": offset,
+        "status": _normalize_status(status),
         "query": q,
         "elapsed_ms": elapsed_ms,
         "engine": engine,
         "notice": notice,
+        "data_version": meta.get("corpus_version", ""),
+        "data_cutoff": meta.get("data_cutoff", ""),
         # 供调用方按法规维度归因（简称与全称返回同一 id）
         "matched_law_id": _resolve_matched_law_id(q),
     }
@@ -772,6 +1189,9 @@ def _row_to_item(row: Any, score: float) -> dict:
         "content": row["content"] or "",
         "publish_date": row["publish_date"] or "",
         "effective_date": row["effective_date"] or "",
+        "status": (row["status"] if "status" in row.keys() else None) or "effective",
+        "version_id": row["version_id"] if "version_id" in row.keys() else None,
+        "citation": f"《{row['law_name'] or ''}》{row['article_number'] or ''}",
         "score": score,
     }
 
@@ -802,7 +1222,7 @@ def _merge_sqlite_items(items: list[dict], q: str, k: int,
                         law_type: str | None) -> list[dict]:
     """向量结果不足 k 条时用 FTS 补位，覆盖尚未进入向量库的新收录条文。"""
     seen = {(i.get("law_name", ""), i.get("article_number", "")) for i in items}
-    for item in _search_via_sqlite(q, k, law_type):
+    for item in _search_via_sqlite(q, k, law_type)[0]:
         key = (item.get("law_name", ""), item.get("article_number", ""))
         if key in seen:
             continue
@@ -821,11 +1241,13 @@ _ARTICLE_REF_PATTERN = re.compile(
 _TRIGRAM_MIN_TERM = 3
 _SQLITE_ITEM_COLUMNS = (
     "law_name, law_type, law_type_label, article_number, article_number_num, "
-    "chapter, section, content, publish_date, effective_date, source_file"
+    "chapter, section, content, publish_date, effective_date, source_file, "
+    "version_id, status"
 )
 _SQLITE_ITEM_COLUMNS_ALIASED = (
     "a.law_name, a.law_type, a.law_type_label, a.article_number, a.article_number_num, "
-    "a.chapter, a.section, a.content, a.publish_date, a.effective_date, a.source_file"
+    "a.chapter, a.section, a.content, a.publish_date, a.effective_date, a.source_file, "
+    "a.version_id, a.status"
 )
 
 
@@ -894,6 +1316,9 @@ def _rows_to_items(rows: list[sqlite3.Row]) -> list[dict]:
             "content": r["content"],
             "publish_date": r["publish_date"] or "",
             "effective_date": r["effective_date"] or "",
+            "status": r["status"] or "effective",
+            "version_id": r["version_id"],
+            "citation": f"《{r['law_name']}》{r['article_number']}",
             # SQLite 路径没有相关度分数；返回 None 让调用方按「无分数」保留，
             # 而不是当成 0 分被语义阈值过滤掉。
             "score": None,
@@ -902,57 +1327,104 @@ def _rows_to_items(rows: list[sqlite3.Row]) -> list[dict]:
     ]
 
 
+def _normalize_status(status: str | None) -> str:
+    """条文状态：effective（默认）/ pending / repealed / all。"""
+    value = (status or "effective").strip().lower()
+    return value if value in ("effective", "pending", "repealed", "all") else "effective"
+
+
+def _region_filter(region: str | None, prefix: str = "") -> tuple[str, list[Any]]:
+    """地区过滤：省份、城市或法规名包含该词。"""
+    value = (region or "").strip()
+    if not value:
+        return "", []
+    like = f"%{value}%"
+    cols = [f"{prefix}law_province", f"{prefix}law_city", f"{prefix}law_name"]
+    return " AND (" + " OR ".join(f"{c} LIKE ?" for c in cols) + ")", [like, like, like]
+
+
 def _scoped_law_rows(
     law_name: str,
     terms: list[str],
     k: int,
     law_type: str | None,
     article_num: int | None,
-) -> list[sqlite3.Row]:
-    """在指定法规内检索：条号精确命中优先，其次关键词命中数多的条文。"""
-    type_filter = ""
+    status: str | None = "effective",
+    offset: int = 0,
+    region: str | None = None,
+) -> tuple[list[sqlite3.Row], int]:
+    """在指定法规内检索：条号精确命中优先，其次关键词命中数多的条文。
+
+    支持状态过滤（effective/pending/repealed/all）、分页与地区过滤。
+    返回 (rows, total)：total 是全量命中数，不受 k/offset 影响。
+    """
+    want = _normalize_status(status)
+    conds = ["law_name = ?"]
     params: list[Any] = [law_name]
+    if want != "all":
+        conds.append("status = ?")
+        params.append(want)
     if law_type:
-        type_filter = " AND law_type = ?"
+        conds.append("law_type = ?")
         params.append(law_type)
+    region_sql, region_args = _region_filter(region)
+    if region_sql:
+        conds.append(region_sql[5:])  # 去掉前导 " AND "
+        params.extend(region_args)
+    if article_num is not None:
+        conds.append("article_number_num = ?")
+        params.append(article_num)
+    where = " AND ".join(conds)
+
+    total_row = db.execute(f"SELECT COUNT(*) FROM law_articles WHERE {where}", tuple(params)).fetchone()
+    total = int(total_row[0]) if total_row else 0
 
     order_parts: list[str] = []
+    order_params: list[Any] = []
     if article_num is not None:
         order_parts.append("CASE WHEN article_number_num = ? THEN 0 ELSE 1 END")
-        params.append(article_num)
+        order_params.append(article_num)
     if terms:
         hits = " + ".join(["CASE WHEN content LIKE ? THEN 1 ELSE 0 END"] * len(terms))
         order_parts.append(f"({hits}) DESC")
-        params.extend(f"%{term}%" for term in terms)
+        order_params.extend(f"%{term}%" for term in terms)
     order_parts.extend(
-        [
-            "COALESCE(article_number_num, 999999) ASC",
-            "LENGTH(content) ASC",
-            "id ASC",
-        ]
+        ["COALESCE(article_number_num, 999999) ASC", "LENGTH(content) ASC", "id ASC"]
     )
-    params.append(k)
-    return db.execute(
+    rows = db.execute(
         f"""SELECT {_SQLITE_ITEM_COLUMNS}
             FROM law_articles
-            WHERE law_name = ? AND status = 'effective' {type_filter}
+            WHERE {where}
             ORDER BY {", ".join(order_parts)}
-            LIMIT ?""",
-        tuple(params),
+            LIMIT ? OFFSET ?""",
+        tuple(params + order_params + [k, offset]),
     ).fetchall()
+    return rows, total
 
-
-def _search_via_sqlite(q: str, k: int, law_type: str | None) -> list[dict]:
-    """使用 SQLite FTS 全文搜索（默认检索路径）。
+def _search_via_sqlite(
+    q: str,
+    k: int,
+    law_type: str | None,
+    status: str | None = "effective",
+    offset: int = 0,
+    region: str | None = None,
+) -> tuple[list[dict], int]:
+    """使用 SQLite FTS 全文搜索（默认检索路径）。返回 (items, total)。
 
     查询开头是已收录法规时，先在该法规内按条号/关键词排序召回；否则走 FTS。
     多词查询全部命中为 0 时退一步做 OR 召回并按 bm25 排序，避免长查询全空。
+    status/offset/region 对三条路径一致生效；total 为全量命中数。
     """
+    want = _normalize_status(status)
     type_filter = ""
     params: list[Any] = []
+    if want != "all":
+        type_filter += " AND status = ?"
+        params.append(want)
     if law_type:
-        type_filter = " AND law_type = ?"
+        type_filter += " AND law_type = ?"
         params.append(law_type)
+    region_sql, region_args = _region_filter(region)
 
     terms = _query_terms(q)
     title = _leading_law_name(q)
@@ -960,63 +1432,96 @@ def _search_via_sqlite(q: str, k: int, law_type: str | None) -> list[dict]:
         title = _article_leading_law_name(q)
     if title:
         title_norm = normalize_law_name(title)
-        scoped_terms = [term for term in terms if normalize_law_name(term) != title_norm]
-        rows = _scoped_law_rows(
-            title, scoped_terms, k, law_type, _article_number_from_query(q)
+        scoped_terms = []
+        for term in terms:
+            term_norm = normalize_law_name(term)
+            # 查询里的法名（「民法典」/「中华人民共和国民法典」）不算正文关键词
+            if term_norm and (term_norm in title_norm or title_norm in term_norm):
+                continue
+            scoped_terms.append(term)
+        article_num = _article_number_from_query(q)
+        rows, total = _scoped_law_rows(
+            title, scoped_terms, k, law_type, article_num,
+            status=want, offset=offset, region=region,
         )
-        if not rows and scoped_terms:
-            rows = _scoped_law_rows(title, [], k, law_type, _article_number_from_query(q))
-        return _rows_to_items(rows)
+        if not rows and scoped_terms and offset == 0:
+            rows, total = _scoped_law_rows(
+                title, [], k, law_type, article_num,
+                status=want, offset=offset, region=region,
+            )
+        return _rows_to_items(rows), total
 
     order_by = (
         "ORDER BY COALESCE(article_number_num, 999999) ASC, "
         "LENGTH(content) ASC, id ASC"
     )
     try:
+        total_row = db.execute(
+            f"""SELECT COUNT(*) FROM law_articles
+                WHERE id IN (SELECT rowid FROM law_articles_fts WHERE law_articles_fts MATCH ?)
+                {type_filter} {region_sql}""",
+            (q, *params, *region_args),
+        ).fetchone()
         rows = db.execute(
             f"""SELECT {_SQLITE_ITEM_COLUMNS}
                 FROM law_articles
                 WHERE id IN (SELECT rowid FROM law_articles_fts WHERE law_articles_fts MATCH ?)
-                  AND status = 'effective'
-                {type_filter}
+                {type_filter} {region_sql}
                 {order_by}
-                LIMIT ?""",
-            (q, *params, k),
+                LIMIT ? OFFSET ?""",
+            (q, *params, *region_args, k, offset),
         ).fetchall()
     except Exception:
         # FTS 不可用时降级为 LIKE（正文或法名命中）
+        like = f"%{q}%"
+        total_row = db.execute(
+            f"""SELECT COUNT(*) FROM law_articles
+                WHERE (content LIKE ? OR law_name LIKE ?)
+                {type_filter} {region_sql}""",
+            (like, like, *params, *region_args),
+        ).fetchone()
         rows = db.execute(
             f"""SELECT {_SQLITE_ITEM_COLUMNS}
                 FROM law_articles
                 WHERE (content LIKE ? OR law_name LIKE ?)
-                  AND status = 'effective'
-                {type_filter}
+                {type_filter} {region_sql}
                 {order_by}
-                LIMIT ?""",
-            (f"%{q}%", f"%{q}%", *params, k),
+                LIMIT ? OFFSET ?""",
+            (like, like, *params, *region_args, k, offset),
         ).fetchall()
+    total = int(total_row[0]) if total_row else 0
     if rows:
-        return _rows_to_items(rows)
+        return _rows_to_items(rows), total
 
     if len(terms) > 1:
         match_expr = " OR ".join('"' + term.replace('"', '""') + '"' for term in terms)
-        aliased_filter = type_filter.replace("law_type", "a.law_type")
+        aliased_filter = type_filter.replace("law_type", "a.law_type").replace(
+            "status", "a.status"
+        )
+        aliased_region = region_sql.replace("law_province", "a.law_province").replace(
+            "law_city", "a.law_city"
+        ).replace("law_name", "a.law_name")
         try:
+            count_row = db.execute(
+                f"""SELECT COUNT(*) FROM law_articles a
+                    WHERE a.id IN (SELECT rowid FROM law_articles_fts WHERE law_articles_fts MATCH ?)
+                    {aliased_filter} {aliased_region}""",
+                (match_expr, *params, *region_args),
+            ).fetchone()
             rows = db.execute(
                 f"""SELECT {_SQLITE_ITEM_COLUMNS_ALIASED}
                     FROM law_articles a
                     JOIN law_articles_fts ON law_articles_fts.rowid = a.id
-                    WHERE law_articles_fts MATCH ? AND a.status = 'effective'
-                    {aliased_filter}
+                    WHERE law_articles_fts MATCH ? {aliased_filter} {aliased_region}
                     ORDER BY bm25(law_articles_fts),
                              COALESCE(a.article_number_num, 999999) ASC, a.id ASC
-                    LIMIT ?""",
-                (match_expr, *params, k),
+                    LIMIT ? OFFSET ?""",
+                (match_expr, *params, *region_args, k, offset),
             ).fetchall()
+            return _rows_to_items(rows), int(count_row[0]) if count_row else len(rows)
         except Exception:
-            rows = []
-    return _rows_to_items(rows)
-
+            return [], total
+    return _rows_to_items(rows), total
 
 def _law_name_candidates(law_name: str) -> list[str]:
     """把用户写的法名换成库内全称：先精确，再按包含匹配（跳过司法解释）。"""
