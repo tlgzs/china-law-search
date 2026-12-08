@@ -20,8 +20,17 @@ def check(name, cond, detail=""):
 # 4) meta
 meta = get("/api/law/meta")
 check("meta.corpus_version", meta["corpus_version"] == "2026.12.07.1", meta["corpus_version"])
+check("meta.fast", "law_counts" in meta)
+import time as _time
+for _ in range(40):
+    if meta.get("article_counts_ready"):
+        break
+    _time.sleep(1)
+    meta = get("/api/law/meta")
 check("meta.total", meta["article_total"] == 1390568, meta["article_total"])
 check("meta.counts", meta["article_counts"]["pending"] == 3273, meta["article_counts"])
+metrics = get("/api/law/metrics", days=1)
+check("metrics.shape", metrics["window_days"] == 1 and "totals" in metrics, metrics.get("window_days"))
 
 # 3) search 字段
 r = get("/api/law/search", q="民间借贷", k=2)

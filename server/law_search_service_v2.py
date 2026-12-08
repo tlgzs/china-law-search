@@ -41,6 +41,7 @@ import logging
 import os
 import re
 import sqlite3
+import threading
 import time
 from collections import defaultdict, deque
 from typing import Any
@@ -496,14 +497,49 @@ def _law_name_suggestions(q: str, limit: int = 5) -> list[str]:
 # API: 库元信息 / 版本沿革 / 法名建议 / 法条引用 / 版本差异
 # ============================================================
 
+_ARTICLE_COUNTS: dict[str, Any] = {"data": None, "loading": False, "loaded_at": 0.0}
+_ARTICLE_COUNTS_LOCK = threading.Lock()
+
+
+def _load_article_counts() -> None:
+    """后台线程统计条文状态分布：1.39M 行全表扫描约 10-15 秒，不能阻塞请求。"""
+    import sqlite3
+
+    with _ARTICLE_COUNTS_LOCK:
+        if _ARTICLE_COUNTS["loading"]:
+            return
+        _ARTICLE_COUNTS["loading"] = True
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        try:
+            rows = conn.execute(
+                "SELECT status, COUNT(*) AS c FROM law_articles GROUP BY status"
+            ).fetchall()
+            data = {(row["status"] or "unknown"): int(row["c"]) for row in rows}
+        finally:
+            conn.close()
+        _ARTICLE_COUNTS.update({"data": data, "loaded_at": time.time()})
+    except Exception as exc:  # 统计失败不影响版本/截止日返回
+        logger.warning("article counts failed: %s", exc)
+    finally:
+        _ARTICLE_COUNTS["loading"] = False
+
+
+def _ensure_article_counts() -> dict[str, int] | None:
+    data = _ARTICLE_COUNTS["data"]
+    if data is not None:
+        return data  # type: ignore[return-value]
+    if not _ARTICLE_COUNTS["loading"]:
+        threading.Thread(target=_load_article_counts, daemon=True).start()
+    return None
+
+
 @app.get("/api/law/meta")
 async def law_meta(client_id: str = Depends(verify_token)):
     """库版本、数据截止日与分级条数，供调用方标注数据时效。"""
     meta = _corpus_meta()
-    article_counts = {
-        (row["status"] or "unknown"): int(row["c"])
-        for row in db.execute("SELECT status, COUNT(*) AS c FROM law_articles GROUP BY status")
-    }
+    article_counts = _ensure_article_counts()
     law_counts = {
         (row["status"] or "unknown"): int(row["c"])
         for row in db.execute(
@@ -516,7 +552,8 @@ async def law_meta(client_id: str = Depends(verify_token)):
         "snapshot_date": meta.get("snapshot_date", ""),
         "schema_version": meta.get("schema_version", ""),
         "article_counts": article_counts,
-        "article_total": sum(article_counts.values()),
+        "article_total": sum(article_counts.values()) if article_counts else None,
+        "article_counts_ready": article_counts is not None,
         "law_counts": law_counts,
         "law_total": sum(law_counts.values()),
         "server_time": datetime.datetime.now().isoformat(timespec="seconds"),
