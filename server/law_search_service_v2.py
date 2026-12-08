@@ -5,9 +5,16 @@
   - SQLite:   /home/fumin/law_ingest/law_data.db (FTS 全文检索 + 精确查找 + 法条校验)
   - ChromaDB: /home/fumin/lawyer_model/legal_vector_db (仅语义模式加载)
 端点:
-  GET  /api/law/search?q=X&k=Y&type=Z&mode=sql|semantic   法条检索（默认 sql 只查 SQLite）
-  GET  /api/law/article?law_name=X&article_num=Y  精确条号查找
-  POST /api/law/verify                         法条批量校验
+  GET  /api/law/search?q=X&k=Y&type=Z&status=S&offset=N&region=R
+       法条检索（默认 sql 只查 SQLite；status=effective/pending/repealed/all，offset 分页）
+  GET  /api/law/article?law_name=X&article_num=Y  精确条号查找（可 include_history=true）
+  POST /api/law/verify                         法条批量校验（失败项带 renumber_candidates）
+  GET  /api/law/versions?law_name=X            版本沿革（公布/施行/状态/条数）
+  GET  /api/law/references?law_name=X&article_num=Y  条文的法条引用及有效性
+  GET  /api/law/diff?law_name=X                两版条文增删改（默认现行 vs 上一版）
+  GET  /api/law/name-suggest?q=X               法名建议（0 结果的 did_you_mean）
+  GET  /api/law/meta                           库版本/数据截止日/分级条数
+  GET  /api/law/metrics?days=7                 调用量/零结果率/耗时汇总
   GET  /api/law/stats                          库统计信息
   GET  /api/health                             健康检查（免认证）
 
@@ -682,6 +689,98 @@ async def law_references(
         "citation_valid": item.get("citation_valid"),
         "count": len(refs),
         "references": refs,
+    }
+
+
+_METRICS_TAIL_BYTES = 8 * 1024 * 1024
+
+
+def _read_call_log_tail(max_bytes: int = _METRICS_TAIL_BYTES) -> list[dict]:
+    """只读调用日志尾部（默认 8 MB），避免把整年日志读进内存。"""
+    path = os.environ.get("LAW_CALL_LOG_PATH", CALL_LOG_PATH)
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        return []
+    try:
+        with open(path, "rb") as fh:
+            if size > max_bytes:
+                fh.seek(size - max_bytes)
+                fh.readline()  # 丢掉半行
+            raw = fh.read()
+    except OSError:
+        return []
+    entries: list[dict] = []
+    for line in raw.splitlines():
+        try:
+            entry = json.loads(line)
+        except Exception:
+            continue
+        if isinstance(entry, dict):
+            entries.append(entry)
+    return entries
+
+
+@app.get("/api/law/metrics")
+async def law_metrics(
+    days: int = Query(default=7, ge=1, le=90),
+    client_id: str = Depends(verify_token),
+):
+    """调用量/零结果率/耗时的按日、按端点汇总，供周报与异常发现。"""
+    now = datetime.datetime.now(datetime.timezone.utc)
+    since = now - datetime.timedelta(days=days)
+    entries = _read_call_log_tail()
+
+    by_day: dict[str, dict] = {}
+    by_endpoint: dict[str, dict] = {}
+    for entry in entries:
+        raw_ts = entry.get("ts")
+        if not isinstance(raw_ts, str):
+            continue
+        try:
+            ts = datetime.datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if ts < since:
+            continue
+        day = ts.date().isoformat()
+        endpoint = str(entry.get("endpoint") or "unknown")
+        status = int(entry.get("status") or 200)
+        count = int(entry.get("result_count") or 0)
+        elapsed = int(entry.get("elapsed_ms") or 0)
+        for bucket in (by_day.setdefault(day, {}), by_endpoint.setdefault(endpoint, {})):
+            bucket["calls"] = bucket.get("calls", 0) + 1
+            bucket["zero_result"] = bucket.get("zero_result", 0) + (1 if count == 0 else 0)
+            bucket["errors"] = bucket.get("errors", 0) + (1 if status >= 400 else 0)
+            bucket["elapsed_ms_total"] = bucket.get("elapsed_ms_total", 0) + elapsed
+        by_day[day]["elapsed_ms_total"] = by_day[day].get("elapsed_ms_total", 0)
+        by_endpoint[endpoint]["elapsed_ms_total"] = by_endpoint[endpoint].get("elapsed_ms_total", 0)
+
+    def finalize(bucket: dict) -> dict:
+        calls = bucket.get("calls", 0) or 1
+        return {
+            "calls": bucket.get("calls", 0),
+            "zero_result": bucket.get("zero_result", 0),
+            "zero_result_rate": round(bucket.get("zero_result", 0) / calls, 4),
+            "errors": bucket.get("errors", 0),
+            "avg_elapsed_ms": round(bucket.get("elapsed_ms_total", 0) / calls, 1),
+        }
+
+    meta = _corpus_meta()
+    return {
+        "window_days": days,
+        "since": since.isoformat(timespec="seconds"),
+        "data_version": meta.get("corpus_version", ""),
+        "log_tail_entries": len(entries),
+        "by_day": {day: finalize(bucket) for day, bucket in sorted(by_day.items())},
+        "by_endpoint": {name: finalize(bucket) for name, bucket in by_endpoint.items()},
+        "totals": finalize(
+            {
+                key: sum(bucket.get(key, 0) for bucket in by_endpoint.values())
+                for key in ("calls", "zero_result", "errors", "elapsed_ms_total")
+            }
+        ),
+        "generated_at": now.isoformat(timespec="seconds"),
     }
 
 
@@ -1727,6 +1826,9 @@ async def verify_law_citations(payload: VerifyRequest, client_id: str = Depends(
                 error=(item or {}).get("message") or "未找到该法条",
                 law_status=(item or {}).get("law_status"),
                 version=(item or {}).get("version"),
+                # 未命中也要给「最接近的现行条号」，供调用方提示改用正确条号
+                renumber_candidates=(item or {}).get("renumber_candidates"),
+                candidates=(item or {}).get("candidates"),
             ))
             continue
 
@@ -1780,11 +1882,14 @@ async def verify_law_citations(payload: VerifyRequest, client_id: str = Depends(
         result_count=len(results),
         elapsed_ms=elapsed_ms,
     )
+    meta = _corpus_meta()
     return {
         "results": results,
         "total": len(results),
         "verified_count": sum(1 for r in results if r.get("verified")),
         "failed_count": sum(1 for r in results if not r.get("verified")),
+        "data_version": meta.get("corpus_version", ""),
+        "data_cutoff": meta.get("data_cutoff", ""),
     }
 
 
