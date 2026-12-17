@@ -40,6 +40,7 @@ import sqlite3
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
+_EXPLICIT_TARGETS = os.path.join(_HERE, "..", "config", "repeal_targets.json")
 sys.path.insert(0, os.path.join(_HERE, "..", "ingest"))
 
 from schema import (  # noqa: E402
@@ -82,6 +83,19 @@ def decision_targets(norm_name: str) -> tuple:
     return [body], "plain"
 
 
+def load_explicit_targets(path: str | None = None) -> dict:
+    """人工确认过的「决定名 → 被废止法规 norm_name 列表」。
+
+    标题带「等N件/部」的废止决定，标题里只点名第一部，其余几部要从决定正文
+    逐条抄。抄好的清单放 config/repeal_targets.json，决定名用 norm_name 原样。
+    """
+    path = path or _EXPLICIT_TARGETS
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
 def collect(conn: sqlite3.Connection, today: str) -> dict:
     """扫描全部现行废止决定，算出能落地的改动。只读。"""
     decisions = conn.execute(
@@ -92,12 +106,17 @@ def collect(conn: sqlite3.Connection, today: str) -> dict:
     ).fetchall()
 
     stats = {"decisions": len(decisions), "no-pattern": 0, "generic": 0,
-             "bookmark": 0, "plain": 0}
+             "bookmark": 0, "plain": 0, "explicit": 0}
     plan = []
     skipped = []
+    explicit = load_explicit_targets()
 
     for d in decisions:
-        names, how = decision_targets(d["norm_name"])
+        manual = explicit.get(d["norm_name"])
+        if manual:
+            names, how = list(manual), "explicit"
+        else:
+            names, how = decision_targets(d["norm_name"])
         if not names:
             stats[how] += 1
             skipped.append({"decision": d["norm_name"], "why": how})
@@ -219,8 +238,8 @@ def main() -> None:
     stats, plan, skipped = result["stats"], result["plan"], result["skipped"]
 
     print(f"扫描现行废止决定：{stats['decisions']} 条")
-    print(f"  能定位到具体法规：{stats['bookmark'] + stats['plain']} 条"
-          f"（书名号 {stats['bookmark']} / 直接写名 {stats['plain']}）")
+    print(f"  能定位到具体法规：{stats['bookmark'] + stats['plain'] + stats['explicit']} 条"
+          f"（书名号 {stats['bookmark']} / 直接写名 {stats['plain']} / 人工清单 {stats['explicit']}）")
     print(f"  笼统决定（部分、若干）：{stats['generic']} 条，跳过")
     print(f"  名称不含「关于废止…的决定」：{stats['no-pattern']} 条，跳过")
 
