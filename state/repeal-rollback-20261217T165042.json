@@ -1,0 +1,90 @@
+{
+ "generated_at": "2026-12-17T16:50:42",
+ "note": "按 versions[].before_status 把版本改回去，条文按其 version_id 批量恢复为 effective",
+ "versions": [
+  {
+   "version_id": 4739,
+   "norm_name": "大同市燃煤污染防治条例",
+   "before_status": "effective",
+   "decision": "大同市人民代表大会常务委员会关于废止大同市燃煤污染防治条例等四部地方性法规的决定"
+  },
+  {
+   "version_id": 4720,
+   "norm_name": "大同市机动车排气污染防治条例",
+   "before_status": "effective",
+   "decision": "大同市人民代表大会常务委员会关于废止大同市燃煤污染防治条例等四部地方性法规的决定"
+  },
+  {
+   "version_id": 4756,
+   "norm_name": "大同市饮用水水源保护条例",
+   "before_status": "effective",
+   "decision": "大同市人民代表大会常务委员会关于废止大同市燃煤污染防治条例等四部地方性法规的决定"
+  },
+  {
+   "version_id": 4729,
+   "norm_name": "大同市水土保持条例",
+   "before_status": "effective",
+   "decision": "大同市人民代表大会常务委员会关于废止大同市燃煤污染防治条例等四部地方性法规的决定"
+  },
+  {
+   "version_id": 9740,
+   "norm_name": "晋中市禁止燃放烟花爆竹规定",
+   "before_status": "effective",
+   "decision": "晋中市人民代表大会常务委员会关于废止晋中市禁止燃放烟花爆竹规定的决定"
+  },
+  {
+   "version_id": 10076,
+   "norm_name": "杭州市道路旅客运输管理若干规定",
+   "before_status": "effective",
+   "decision": "杭州市人民代表大会常务委员会关于废止杭州市道路旅客运输管理若干规定等六件地方性法规的决定"
+  },
+  {
+   "version_id": 9999,
+   "norm_name": "杭州市实施中华人民共和国献血法办法",
+   "before_status": "effective",
+   "decision": "杭州市人民代表大会常务委员会关于废止杭州市道路旅客运输管理若干规定等六件地方性法规的决定"
+  },
+  {
+   "version_id": 9958,
+   "norm_name": "杭州市中小学校学生伤害事故处理条例",
+   "before_status": "effective",
+   "decision": "杭州市人民代表大会常务委员会关于废止杭州市道路旅客运输管理若干规定等六件地方性法规的决定"
+  },
+  {
+   "version_id": 10071,
+   "norm_name": "杭州市计算机信息网络安全保护管理条例",
+   "before_status": "effective",
+   "decision": "杭州市人民代表大会常务委员会关于废止杭州市道路旅客运输管理若干规定等六件地方性法规的决定"
+  },
+  {
+   "version_id": 10065,
+   "norm_name": "杭州市良渚遗址保护管理条例",
+   "before_status": "effective",
+   "decision": "杭州市人民代表大会常务委员会关于废止杭州市道路旅客运输管理若干规定等六件地方性法规的决定"
+  },
+  {
+   "version_id": 10030,
+   "norm_name": "杭州市殡葬管理条例",
+   "before_status": "effective",
+   "decision": "杭州市人民代表大会常务委员会关于废止杭州市道路旅客运输管理若干规定等六件地方性法规的决定"
+  },
+  {
+   "version_id": 14167,
+   "norm_name": "清远市实施中华人民共和国大气污染防治法办法",
+   "before_status": "effective",
+   "decision": "清远市人民代表大会常务委员会关于废止清远市实施〈中华人民共和国大气污染防治法〉办法的决定"
+  },
+  {
+   "version_id": 18733,
+   "norm_name": "运城市禁止燃放烟花爆竹规定",
+   "before_status": "effective",
+   "decision": "运城市人民代表大会常务委员会关于废止运城市禁止燃放烟花爆竹规定的决定"
+  },
+  {
+   "version_id": 20111,
+   "norm_name": "长治市禁止燃放烟花爆竹规定",
+   "before_status": "effective",
+   "decision": "长治市人民代表大会常务委员会关于废止长治市禁止燃放烟花爆竹规定的决定"
+  }
+ ]
+}
