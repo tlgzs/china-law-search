@@ -1,0 +1,42 @@
+{
+ "generated_at": "2026-12-22T23:48:53",
+ "note": "按 versions[].before_status 把版本改回去，条文按其 version_id 批量恢复为 effective",
+ "versions": [
+  {
+   "version_id": 1678,
+   "norm_name": "保定市白洋淀上游生态环境保护条例",
+   "before_status": "effective",
+   "decision": "保定市人民代表大会常务委员会关于废止保定市白洋淀上游生态环境保护条例的决定"
+  },
+  {
+   "version_id": 8999,
+   "norm_name": "抚顺市矿山地质环境保护条例",
+   "before_status": "effective",
+   "decision": "抚顺市人民代表大会常务委员会关于废止抚顺市矿山地质环境保护条例等三件地方性法规的决定"
+  },
+  {
+   "version_id": 9006,
+   "norm_name": "抚顺市节约能源条例",
+   "before_status": "effective",
+   "decision": "抚顺市人民代表大会常务委员会关于废止抚顺市矿山地质环境保护条例等三件地方性法规的决定"
+  },
+  {
+   "version_id": 8987,
+   "norm_name": "抚顺市机动车排气污染防治条例",
+   "before_status": "effective",
+   "decision": "抚顺市人民代表大会常务委员会关于废止抚顺市矿山地质环境保护条例等三件地方性法规的决定"
+  },
+  {
+   "version_id": 11703,
+   "norm_name": "沧州市大气污染防治若干规定",
+   "before_status": "effective",
+   "decision": "沧州市人民代表大会常务委员会关于废止沧州市大气污染防治若干规定的决定"
+  },
+  {
+   "version_id": 17065,
+   "norm_name": "葫芦岛市殡葬管理条例",
+   "before_status": "effective",
+   "decision": "葫芦岛市人民代表大会常务委员会关于废止葫芦岛市殡葬管理条例的决定"
+  }
+ ]
+}

@@ -1,12 +1,12 @@
 {
- "version": "2026.12.17.1",
- "tag": "data-2026.12.17.1",
- "published_at": "2026-12-17T18:35:48",
- "db_sha256": "19e5ff513ee0b8946e89c4cb3b22c0c1029c9b9e0f3f20109715da6c85c60ad6",
- "law_count": 27013,
- "article_count": 1043127,
- "prev_version": "2026.12.07.1",
- "prev_tag": "data-2026.12.07.1",
+ "version": "2026.12.22.1",
+ "tag": "data-2026.12.22.1",
+ "published_at": "2026-12-23T00:30:39",
+ "db_sha256": "7f5a8160a4ca4a066649d1f7f33c846f0d2505290fd54e58d5a12e157d3cede7",
+ "law_count": 27023,
+ "article_count": 1044014,
+ "prev_version": "2026.12.17.1",
+ "prev_tag": "data-2026.12.17.1",
  "delta_min_version": "2026.11.08.5",
- "delta_law_count": 14719
+ "delta_law_count": 14972
 }
