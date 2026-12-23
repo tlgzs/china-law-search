@@ -1,0 +1,426 @@
+{
+ "generated_at": "2026-12-23T11:34:41",
+ "note": "按 versions[].before_status 把版本改回去，条文按其 version_id 批量恢复为 effective",
+ "versions": [
+  {
+   "version_id": 750,
+   "norm_name": "丹东鸭绿江口湿地国家级自然保护区管理条例",
+   "before_status": "effective",
+   "decision": "丹东市人民代表大会常务委员会关于废止丹东鸭绿江口湿地国家级自然保护区管理条例的决定"
+  },
+  {
+   "version_id": 791,
+   "norm_name": "乌兰察布市水资源保护条例",
+   "before_status": "effective",
+   "decision": "乌兰察布市人民代表大会常务委员会关于废止乌兰察布市水资源保护条例的决定"
+  },
+  {
+   "version_id": 850,
+   "norm_name": "乌鲁木齐市投资环境保障条例",
+   "before_status": "effective",
+   "decision": "乌鲁木齐市人民代表大会常务委员会关于废止乌鲁木齐市投资环境保障条例的决定"
+  },
+  {
+   "version_id": 1243,
+   "norm_name": "云南省景谷傣族彝族自治县环境污染防治条例",
+   "before_status": "effective",
+   "decision": "云南省景谷傣族彝族自治县人民代表大会关于废止云南省景谷傣族彝族自治县环境污染防治条例的决定"
+  },
+  {
+   "version_id": 1299,
+   "norm_name": "云南省沧源佤族自治县林业管理条例",
+   "before_status": "effective",
+   "decision": "云南省沧源佤族自治县人民代表大会关于废止云南省沧源佤族自治县林业管理条例的决定"
+  },
+  {
+   "version_id": 1649,
+   "norm_name": "保亭黎族苗族自治县乡村道路管理条例",
+   "before_status": "effective",
+   "decision": "保亭黎族苗族自治县人民代表大会关于废止保亭黎族苗族自治县乡村道路管理条例的决定"
+  },
+  {
+   "version_id": 2284,
+   "norm_name": "包头市城市管理行政执法条例",
+   "before_status": "effective",
+   "decision": "包头市人民代表大会常务委员会关于废止包头市城市管理行政执法条例等3件地方性法规的决定"
+  },
+  {
+   "version_id": 2530,
+   "norm_name": "北京市水利工程保护管理条例",
+   "before_status": "effective",
+   "decision": "北京市人民代表大会常务委员会关于废止北京市水利工程保护管理条例的决定"
+  },
+  {
+   "version_id": 2745,
+   "norm_name": "南京市节能监察条例",
+   "before_status": "effective",
+   "decision": "南京市人民代表大会常务委员会关于废止南京市节能监察条例等八件地方性法规的决定"
+  },
+  {
+   "version_id": 3052,
+   "norm_name": "厦门市人民代表大会常务委员会关于发展循环经济的决定",
+   "before_status": "effective",
+   "decision": "厦门市人民代表大会常务委员会关于废止厦门市人民代表大会常务委员会关于发展循环经济的决定的决定"
+  },
+  {
+   "version_id": 3606,
+   "norm_name": "吉林省建设工程勘察设计管理条例",
+   "before_status": "effective",
+   "decision": "吉林省人民代表大会常务委员会关于修改和废止吉林省建设工程勘察设计管理条例等7部地方性法规的决定"
+  },
+  {
+   "version_id": 3621,
+   "norm_name": "吉林省无线电管理条例",
+   "before_status": "effective",
+   "decision": "吉林省人民代表大会常务委员会关于修改和废止吉林省无线电管理条例等9部地方性法规的决定"
+  },
+  {
+   "version_id": 3775,
+   "norm_name": "吉林省高速公路路政管理条例",
+   "before_status": "effective",
+   "decision": "吉林省人民代表大会常务委员会关于修改和废止吉林省高速公路路政管理条例等10部地方性法规的决定"
+  },
+  {
+   "version_id": 4039,
+   "norm_name": "哈尔滨市农业机械化促进条例",
+   "before_status": "effective",
+   "decision": "哈尔滨市人民代表大会常务委员会关于废止哈尔滨市农业机械化促进条例等五部地方性法规的决定"
+  },
+  {
+   "version_id": 4073,
+   "norm_name": "哈尔滨市少数民族权益保障条例",
+   "before_status": "effective",
+   "decision": "哈尔滨市人民代表大会常务委员会关于废止哈尔滨市少数民族权益保障条例的决定"
+  },
+  {
+   "version_id": 4107,
+   "norm_name": "哈尔滨市环城防护林带管理条例",
+   "before_status": "effective",
+   "decision": "哈尔滨市人民代表大会常务委员会关于废止哈尔滨市环城防护林带管理条例的决定"
+  },
+  {
+   "version_id": 4215,
+   "norm_name": "喀喇沁左翼蒙古族自治县蒙古族文化工作条例",
+   "before_status": "effective",
+   "decision": "喀喇沁左翼蒙古族自治县人民代表大会关于修改和废止喀喇沁左翼蒙古族自治县蒙古族文化工作条例等3件单行条例的决定"
+  },
+  {
+   "version_id": 4614,
+   "norm_name": "围场满族蒙古族自治县土地管理条例",
+   "before_status": "effective",
+   "decision": "围场满族蒙古族自治县人民代表大会关于废止围场满族蒙古族自治县土地管理条例的决定"
+  },
+  {
+   "version_id": 4681,
+   "norm_name": "大同市促进个体私营经济发展条例",
+   "before_status": "effective",
+   "decision": "大同市人民代表大会常务委员会关于废止大同市促进个体私营经济发展条例的决定"
+  },
+  {
+   "version_id": 6009,
+   "norm_name": "安徽省信访条例",
+   "before_status": "effective",
+   "decision": "安徽省人民代表大会常务委员会关于废止安徽省信访条例的决定"
+  },
+  {
+   "version_id": 6598,
+   "norm_name": "山东省农村初级卫生保健条例",
+   "before_status": "effective",
+   "decision": "山东省人民代表大会常务委员会关于废止山东省农村初级卫生保健条例等三件地方性法规的决定"
+  },
+  {
+   "version_id": 6807,
+   "norm_name": "山东省环境噪声污染防治条例",
+   "before_status": "effective",
+   "decision": "山东省人民代表大会常务委员会关于废止山东省环境噪声污染防治条例等十一件地方性法规的决定"
+  },
+  {
+   "version_id": 7284,
+   "norm_name": "巴彦淖尔市乌梁素海自治区级湿地水禽自然保护区条例",
+   "before_status": "effective",
+   "decision": "巴彦淖尔市人民代表大会常务委员会关于废止巴彦淖尔市乌梁素海自治区级湿地水禽自然保护区条例等2件地方性法规的决定"
+  },
+  {
+   "version_id": 8100,
+   "norm_name": "广西壮族自治区商品交易市场管理条例",
+   "before_status": "effective",
+   "decision": "广西壮族自治区人民代表大会常务委员会关于废止广西壮族自治区商品交易市场管理条例的决定"
+  },
+  {
+   "version_id": 9005,
+   "norm_name": "抚顺市节约用水条例",
+   "before_status": "effective",
+   "decision": "抚顺市人民代表大会常务委员会关于废止抚顺市节约用水条例的决定"
+  },
+  {
+   "version_id": 9134,
+   "norm_name": "新宾满族自治县林业管理条例",
+   "before_status": "effective",
+   "decision": "新宾满族自治县人民代表大会关于废止新宾满族自治县林业管理条例的决定"
+  },
+  {
+   "version_id": 9548,
+   "norm_name": "日照市城市管理条例",
+   "before_status": "effective",
+   "decision": "日照市人民代表大会常务委员会关于废止日照市城市管理条例的决定"
+  },
+  {
+   "version_id": 9858,
+   "norm_name": "木垒哈萨克自治县水资源保护条例",
+   "before_status": "effective",
+   "decision": "木垒哈萨克自治县人民代表大会关于废止木垒哈萨克自治县水资源保护条例的决定"
+  },
+  {
+   "version_id": 10121,
+   "norm_name": "林芝市森林草原防火条例",
+   "before_status": "effective",
+   "decision": "林芝市人民代表大会常务委员会关于废止林芝市森林草原防火条例的决定"
+  },
+  {
+   "version_id": 11049,
+   "norm_name": "江苏省环境噪声污染防治条例",
+   "before_status": "effective",
+   "decision": "江苏省人民代表大会常务委员会关于废止江苏省环境噪声污染防治条例等三件地方性法规的决定"
+  },
+  {
+   "version_id": 11623,
+   "norm_name": "沈阳市危险废物污染环境防治条例",
+   "before_status": "effective",
+   "decision": "沈阳市人民代表大会常务委员会关于废止沈阳市危险废物污染环境防治条例的决定"
+  },
+  {
+   "version_id": 11680,
+   "norm_name": "沈阳市环境噪声污染防治条例",
+   "before_status": "effective",
+   "decision": "沈阳市人民代表大会常务委员会关于废止沈阳市环境噪声污染防治条例的决定"
+  },
+  {
+   "version_id": 11690,
+   "norm_name": "沈阳市道路货运市场管理条例",
+   "before_status": "effective",
+   "decision": "沈阳市人民代表大会常务委员会关于废止沈阳市道路货运市场管理条例的决定"
+  },
+  {
+   "version_id": 11841,
+   "norm_name": "河北省城市建设监察条例",
+   "before_status": "effective",
+   "decision": "河北省人民代表大会常务委员会关于废止河北省城市建设监察条例的决定"
+  },
+  {
+   "version_id": 11843,
+   "norm_name": "河北省外商投资企业工会条例",
+   "before_status": "effective",
+   "decision": "河北省人民代表大会常务委员会关于废止河北省外商投资企业工会条例等三部法规的决定"
+  },
+  {
+   "version_id": 11917,
+   "norm_name": "河北省建设工程抗震管理条例",
+   "before_status": "effective",
+   "decision": "河北省人民代表大会常务委员会关于废止河北省建设工程抗震管理条例等四部法规的决定"
+  },
+  {
+   "version_id": 12703,
+   "norm_name": "浙江省住房公积金条例",
+   "before_status": "effective",
+   "decision": "浙江省人民代表大会常务委员会关于废止浙江省住房公积金条例的决定"
+  },
+  {
+   "version_id": 12895,
+   "norm_name": "浙江省普陀山风景名胜区条例",
+   "before_status": "effective",
+   "decision": "浙江省人民代表大会常务委员会关于废止浙江省普陀山风景名胜区条例的决定"
+  },
+  {
+   "version_id": 13084,
+   "norm_name": "海北藏族自治州水利工程管护条例",
+   "before_status": "effective",
+   "decision": "海北藏族自治州第十五届人民代表大会第六次会议关于废止海北藏族自治州水利工程管护条例的决定"
+  },
+  {
+   "version_id": 13586,
+   "norm_name": "淄博市大武水源地水资源管理办法",
+   "before_status": "effective",
+   "decision": "淄博市人民代表大会常务委员会关于废止淄博市大武水源地水资源管理办法的决定"
+  },
+  {
+   "version_id": 14085,
+   "norm_name": "深圳经济特区社会建设促进条例",
+   "before_status": "effective",
+   "decision": "深圳市人民代表大会关于废止深圳经济特区社会建设促进条例的决定"
+  },
+  {
+   "version_id": 23901,
+   "norm_name": "深圳市会计条例",
+   "before_status": "effective",
+   "decision": "深圳市人民代表大会常务委员会关于废止深圳市会计条例的决定"
+  },
+  {
+   "version_id": 13818,
+   "norm_name": "深圳市燃气条例",
+   "before_status": "effective",
+   "decision": "深圳市人民代表大会常务委员会关于废止深圳市燃气条例的决定"
+  },
+  {
+   "version_id": 13870,
+   "norm_name": "深圳经济特区信访条例",
+   "before_status": "effective",
+   "decision": "深圳市人民代表大会常务委员会关于废止深圳经济特区信访条例的决定"
+  },
+  {
+   "version_id": 15371,
+   "norm_name": "玉树藏族自治州野生动物资源保护管理条例",
+   "before_status": "effective",
+   "decision": "玉树藏族自治州第十四届人民代表大会第五次会议关于废止玉树藏族自治州野生动物资源保护管理条例的决定"
+  },
+  {
+   "version_id": 15422,
+   "norm_name": "珠海市环境保护条例",
+   "before_status": "effective",
+   "decision": "珠海市人民代表大会常务委员会关于废止珠海市环境保护条例的决定"
+  },
+  {
+   "version_id": 15547,
+   "norm_name": "甘孜藏族自治州生态环境保护条例",
+   "before_status": "effective",
+   "decision": "甘孜藏族自治州人民代表大会常务委员会关于废止甘孜藏族自治州生态环境保护条例的决定"
+  },
+  {
+   "version_id": 15808,
+   "norm_name": "甘肃省湿地保护条例",
+   "before_status": "effective",
+   "decision": "甘肃省人民代表大会常务委员会关于废止甘肃省湿地保护条例的决定"
+  },
+  {
+   "version_id": 16122,
+   "norm_name": "石家庄市国家建设项目审计条例",
+   "before_status": "effective",
+   "decision": "石家庄市人民代表大会常务委员会关于废止石家庄市国家建设项目审计条例的决定"
+  },
+  {
+   "version_id": 16235,
+   "norm_name": "福州市环境保护条例",
+   "before_status": "effective",
+   "decision": "福州市人民代表大会常务委员会关于废止福州市环境保护条例的决定"
+  },
+  {
+   "version_id": 16809,
+   "norm_name": "苏州市危险废物污染环境防治条例",
+   "before_status": "effective",
+   "decision": "苏州市人民代表大会常务委员会关于废止苏州市危险废物污染环境防治条例的决定"
+  },
+  {
+   "version_id": 16894,
+   "norm_name": "苏州市集贸市场管理条例",
+   "before_status": "effective",
+   "decision": "苏州市人民代表大会常务委员会关于废止苏州市集贸市场管理条例的决定"
+  },
+  {
+   "version_id": 17300,
+   "norm_name": "西安市制止价格欺诈和牟取暴利条例",
+   "before_status": "effective",
+   "decision": "西安市人民代表大会常务委员会关于废止西安市制止价格欺诈和牟取暴利条例的决定"
+  },
+  {
+   "version_id": 18218,
+   "norm_name": "贵阳市禁止生产销售使用含磷洗涤剂规定",
+   "before_status": "effective",
+   "decision": "贵阳市人民代表大会常务委员会关于废止贵阳市禁止生产销售使用含磷洗涤剂规定的决定"
+  },
+  {
+   "version_id": 18244,
+   "norm_name": "贵阳市预防职务犯罪工作规定",
+   "before_status": "effective",
+   "decision": "贵阳市人民代表大会常务委员会关于废止贵阳市预防职务犯罪工作规定的决定"
+  },
+  {
+   "version_id": 18351,
+   "norm_name": "辽宁省会计管理条例",
+   "before_status": "effective",
+   "decision": "辽宁省人民代表大会常务委员会关于废止辽宁省会计管理条例的决定"
+  },
+  {
+   "version_id": 18412,
+   "norm_name": "辽宁省城镇房地产交易管理条例",
+   "before_status": "effective",
+   "decision": "辽宁省人民代表大会常务委员会关于废止辽宁省城镇房地产交易管理条例等七件地方性法规的决定"
+  },
+  {
+   "version_id": 18694,
+   "norm_name": "辽阳市烟花爆竹销售燃放管理条例",
+   "before_status": "effective",
+   "decision": "辽阳市人民代表大会常务委员会关于废止辽阳市烟花爆竹销售燃放管理条例的决定"
+  },
+  {
+   "version_id": 18912,
+   "norm_name": "邯郸市减少污染物排放条例",
+   "before_status": "effective",
+   "decision": "邯郸市人民代表大会常务委员会关于废止邯郸市减少污染物排放条例等三件地方性法规的决定"
+  },
+  {
+   "version_id": 19048,
+   "norm_name": "郑州市基本农田保护条例",
+   "before_status": "effective",
+   "decision": "郑州市人民代表大会常务委员会关于废止郑州市基本农田保护条例等三部地方性法规的决定"
+  },
+  {
+   "version_id": 19654,
+   "norm_name": "铁岭市饮用水水源保护条例",
+   "before_status": "effective",
+   "decision": "铁岭市人民代表大会常务委员会关于废止铁岭市饮用水水源保护条例的决定"
+  },
+  {
+   "version_id": 19725,
+   "norm_name": "银川市农村公路建设养护管理条例",
+   "before_status": "effective",
+   "decision": "银川市人民代表大会常务委员会关于废止银川市农村公路建设养护管理条例的决定"
+  },
+  {
+   "version_id": 19862,
+   "norm_name": "长春市人民代表大会议事规则",
+   "before_status": "effective",
+   "decision": "长春市人民代表大会常务委员会关于修改和废止长春市人民代表大会议事规则等5件地方性法规的决定"
+  },
+  {
+   "version_id": 19970,
+   "norm_name": "长春市森林资源管理条例",
+   "before_status": "effective",
+   "decision": "长春市人民代表大会常务委员会关于修改和废止长春市森林资源管理条例等六部地方性法规的决定"
+  },
+  {
+   "version_id": 20152,
+   "norm_name": "门源回族自治县城镇市容和环境卫生管理条例",
+   "before_status": "effective",
+   "decision": "门源回族自治县第十八届人民代表大会第六次会议关于废止门源回族自治县城镇市容和环境卫生管理条例的决定"
+  },
+  {
+   "version_id": 20314,
+   "norm_name": "阿坝藏族羌族自治州野生动物植物保护条例",
+   "before_status": "effective",
+   "decision": "阿坝藏族羌族自治州人民代表大会关于废止阿坝藏族羌族自治州野生动物植物保护条例的决定"
+  },
+  {
+   "version_id": 20845,
+   "norm_name": "青岛市环境噪声管理规定",
+   "before_status": "effective",
+   "decision": "青岛市人民代表大会常务委员会关于废止青岛市环境噪声管理规定等五件地方性法规的决定"
+  },
+  {
+   "version_id": 21106,
+   "norm_name": "青海省预算管理条例",
+   "before_status": "effective",
+   "decision": "青海省人民代表大会常务委员会关于废止青海省预算管理条例等四部地方性法规的决定"
+  },
+  {
+   "version_id": 21117,
+   "norm_name": "青龙满族自治县城镇规划建设管理条例",
+   "before_status": "effective",
+   "decision": "青龙满族自治县人民代表大会关于废止青龙满族自治县城镇规划建设管理条例的决定"
+  },
+  {
+   "version_id": 21450,
+   "norm_name": "黑龙江省会计管理条例",
+   "before_status": "effective",
+   "decision": "黑龙江省人民代表大会常务委员会关于废止黑龙江省会计管理条例的决定"
+  }
+ ]
+}

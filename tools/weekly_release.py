@@ -396,7 +396,7 @@ def _summary_law_sections(plan_path: str | None) -> list[str]:
             groups.setdefault(x.get("publish_date") or "", []).append(x)
         for day, items in groups.items():
             total = sum((x.get("stats") or {}).get("changed", 0) for x in items)
-            lines.append(f"**{day or '公布日未知'} 起施行**（{len(items)} 部，共 {total} 条改动）")
+            lines.append(f"**{day or '公布日未知'} 公布**（{len(items)} 部，共 {total} 条改动）")
             for x in sorted(items, key=lambda y: y.get("norm_name") or ""):
                 changed = (x.get("stats") or {}).get("changed", 0)
                 lines.append(f"- {x.get('norm_name') or ''} — {changed} 条")
