@@ -872,10 +872,24 @@ async def law_diff(
         index = versions.index(to_version)
         from_version = versions[index - 1] if index > 0 else None
     if from_version is None:
+        others = [v for v in versions if v["version_id"] != to_version["version_id"]]
+        if others:
+            latest_other = others[-1]
+            hint = (
+                "默认比较「当前现行版」与它的上一版；当前版本没有上一版。"
+                f"该法另有 {len(others)} 个版本（如 version_id={latest_other['version_id']}"
+                f"，status={latest_other['status']}，公布 {latest_other['publish_date'] or '未知'}"
+                f"、施行 {latest_other['effective_date'] or '未知'}）。"
+                "如需对比，请显式传 from_version_id / to_version_id（接口参数 from_id / to_id）。"
+            )
+        else:
+            hint = "该法只有一个版本，没有可对比的版本。"
         return {
             "error": "no_previous_version",
             "law_name": law["law_name"],
             "to": to_version,
+            "available_versions": versions,
+            "hint": hint,
         }
 
     old = _version_article_map(from_version["version_id"])
